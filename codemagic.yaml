@@ -40,12 +40,19 @@ workflows:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
-          rm -rf Payload lt.ipa
+          rm -rf Payload lt.ipa lt2.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          codesign --force --deep --sign - Payload/LiveTranscriber.app || true
-          zip -qry lt.ipa Payload
-          ls -lh lt.ipa
+          # Sideload resign fix: drop Widget extension (extra signing
+          # variable), strip all ad-hoc signatures so the resign tool
+          # signs app + nested dynamic frameworks uniformly. Do NOT
+          # codesign --deep here: ad-hoc-signed nested frameworks caused
+          # dyld signature mismatch / launch crash after resigning.
+          rm -rf Payload/LiveTranscriber.app/PlugIns
+          find Payload/LiveTranscriber.app -name "_CodeSignature" -type d -prune -exec rm -rf {} +
+          ls Payload/LiveTranscriber.app/Frameworks || true
+          zip -qry lt2.ipa Payload
+          ls -lh lt2.ipa
     artifacts:
-      - lt.ipa
+      - lt2.ipa
       - /tmp/xcodebuild_logs/*.log
