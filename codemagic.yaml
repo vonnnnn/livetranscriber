@@ -30,12 +30,12 @@ workflows:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
-          rm -rf Payload LiveTranscriber.ipa
+          rm -rf Payload lt.ipa
           mkdir Payload
           cp -R "$APP" Payload/
           codesign --force --deep --sign - Payload/LiveTranscriber.app || true
-          zip -qry LiveTranscriber.ipa Payload
-          ls -lh LiveTranscriber.ipa
+          zip -qry lt.ipa Payload
+          ls -lh lt.ipa
     artifacts:
-      - LiveTranscriber.ipa
+      - lt.ipa
       - /tmp/xcodebuild_logs/*.log
