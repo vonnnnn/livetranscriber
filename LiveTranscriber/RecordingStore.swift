@@ -5984,7 +5984,7 @@ private actor RecordingMetadataCloudCoordinator: CKSyncEngineDelegate {
     private var containerStorage: CKContainer?
     private var container: CKContainer {
         if let containerStorage { return containerStorage }
-        let created = CKContainer(identifier: containerIdentifier)
+        let created = CKContainer(identifier: Self.containerIdentifier)
         containerStorage = created
         return created
     }
