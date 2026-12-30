@@ -5979,7 +5979,15 @@ private actor RecordingMetadataCloudCoordinator: CKSyncEngineDelegate {
     private static let completedDeletionsDefaultsKey = "CloudMetadataV2.CompletedDeletions"
     private static let subscriptionID = "LiveTranscriberMetadataV2Subscription"
 
-    private let container = CKContainer(identifier: containerIdentifier)
+    // Sideload build has no iCloud entitlement: never instantiate
+    // CKContainer at launch. Create it lazily only when sync is enabled.
+    private var containerStorage: CKContainer?
+    private var container: CKContainer {
+        if let containerStorage { return containerStorage }
+        let created = CKContainer(identifier: containerIdentifier)
+        containerStorage = created
+        return created
+    }
     private let defaults = UserDefaults.standard
     private let zoneID = CKRecordZone.ID(zoneName: zoneName, ownerName: CKCurrentUserDefaultName)
     private var storeReferences: [WeakRecordingStoreReference] = []

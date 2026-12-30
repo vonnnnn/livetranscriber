@@ -40,19 +40,24 @@ workflows:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
-          rm -rf Payload lt.ipa lt2.ipa
+          rm -rf Payload lt.ipa lt2.ipa lt3.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          # Sideload resign fix: drop Widget extension (extra signing
-          # variable), strip all ad-hoc signatures so the resign tool
-          # signs app + nested dynamic frameworks uniformly. Do NOT
-          # codesign --deep here: ad-hoc-signed nested frameworks caused
-          # dyld signature mismatch / launch crash after resigning.
+          # Drop Widget extension (extra signing variable).
           rm -rf Payload/LiveTranscriber.app/PlugIns
-          find Payload/LiveTranscriber.app -name "_CodeSignature" -type d -prune -exec rm -rf {} +
-          ls Payload/LiveTranscriber.app/Frameworks || true
-          zip -qry lt2.ipa Payload
-          ls -lh lt2.ipa
+          # Nested dynamic frameworks (llama/whisper/Structured) ship
+          # without LC_CODE_SIGNATURE in an unsigned build; resign tools
+          # cannot sign them and dyld kills the app on the launch screen.
+          # Ad-hoc sign each framework explicitly (codesign --deep did
+          # not) so a signature slot exists for the resign tool.
+          for FW in Payload/LiveTranscriber.app/Frameworks/*.framework; do
+            echo "Signing $FW"
+            codesign --force --sign - "$FW"
+            codesign -dv "$FW" 2>&1 | head -3
+          done
+          ls Payload/LiveTranscriber.app/Frameworks
+          zip -qry lt3.ipa Payload
+          ls -lh lt3.ipa
     artifacts:
-      - lt2.ipa
+      - lt3.ipa
       - /tmp/xcodebuild_logs/*.log
