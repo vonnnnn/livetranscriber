@@ -6,6 +6,16 @@ workflows:
     environment:
       xcode: latest
     scripts:
+      - name: Install Metal Toolchain
+        script: |
+          set -euo pipefail
+          # MLX (mlx-swift) compiles Metal shaders; Xcode 26 splits the
+          # Metal compiler into a downloadable component that Codemagic
+          # images do not preinstall. Fail loudly if it cannot install.
+          xcodebuild -version
+          xcodebuild -downloadComponent MetalToolchain
+          xcrun -f metal
+          xcrun metal --version
       - name: Build unsigned Release
         script: |
           set -euo pipefail
