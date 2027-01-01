@@ -1,63 +1,48 @@
 workflows:
-  livetranscriber-unsigned:
-    name: LiveTranscriber unsigned IPA
+  osu-unsigned:
+    name: Osu unsigned IPA
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    max_build_duration: 120
     environment:
       xcode: latest
+      node: 22.13.0
     scripts:
-      - name: Install Metal Toolchain
+      - name: Clone Osu upstream
         script: |
           set -euo pipefail
-          # MLX (mlx-swift) compiles Metal shaders; Xcode 26 splits the
-          # Metal compiler into a downloadable component that Codemagic
-          # images do not preinstall. Fail loudly if it cannot install.
-          xcodebuild -version
-          xcodebuild -downloadComponent MetalToolchain
-          xcrun -f metal
-          xcrun metal --version
-      - name: Build unsigned Release
+          git clone --depth 1 https://github.com/yuxino/Osu.git osu-src
+          cd osu-src && git rev-parse HEAD
+      - name: Install Rust targets
         script: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild \
-            -project LiveTranscriber.xcodeproj \
-            -scheme LiveTranscriber \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination "generic/platform=iOS" \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-      - name: Package unsigned IPA
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          source "$HOME/.cargo/env"
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          rustc --version; node --version; ruby --version; xcodebuild -version
+      - name: Install JS and Ruby deps
         script: |
           set -euo pipefail
-          APP=$(find build/Build/Products -maxdepth 2 -name "LiveTranscriber.app" | head -1)
-          echo "APP=$APP"
-          test -n "$APP"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
-          rm -rf Payload lt.ipa lt2.ipa lt3.ipa
-          mkdir Payload
-          cp -R "$APP" Payload/
-          # Drop Widget extension (extra signing variable).
-          rm -rf Payload/LiveTranscriber.app/PlugIns
-          # Nested dynamic frameworks (llama/whisper/Structured) ship
-          # without LC_CODE_SIGNATURE in an unsigned build; resign tools
-          # cannot sign them and dyld kills the app on the launch screen.
-          # Ad-hoc sign each framework explicitly (codesign --deep did
-          # not) so a signature slot exists for the resign tool.
-          for FW in Payload/LiveTranscriber.app/Frameworks/*.framework; do
-            echo "Signing $FW"
-            codesign --force --sign - "$FW"
-            codesign -dv "$FW" 2>&1 | head -3
-          done
-          ls Payload/LiveTranscriber.app/Frameworks
-          zip -qry lt3.ipa Payload
-          ls -lh lt3.ipa
+          source "$HOME/.cargo/env"
+          cd osu-src
+          npm ci
+          bundle install
+      - name: Prebuild and configure iOS
+        script: |
+          set -euo pipefail
+          source "$HOME/.cargo/env"
+          cd osu-src
+          npm run ios:prebuild
+          npm run ios:configure
+          (cd ios && bundle exec pod install)
+      - name: Build unsigned IPA
+        script: |
+          set -euo pipefail
+          source "$HOME/.cargo/env"
+          cd osu-src
+          npm run ios:ipa
+          npm run ios:verify-ipa -- .build/ipa/Osu-unsigned.ipa
+          cp .build/ipa/Osu-unsigned.ipa "$CM_BUILD_DIR/osu.ipa"
+          ls -lh "$CM_BUILD_DIR/osu.ipa"
+          unzip -l "$CM_BUILD_DIR/osu.ipa" | grep -E "PlugIns|MimiBroadcast|OsuSubtitles" || true
     artifacts:
-      - lt3.ipa
-      - /tmp/xcodebuild_logs/*.log
+      - osu.ipa
